@@ -23,9 +23,43 @@ class NativeSyncApiImpl: ImmichPlugin, NativeSyncApi, FlutterPlugin {
   static func register(with registrar: any FlutterPluginRegistrar) {
     let instance = NativeSyncApiImpl()
     NativeSyncApiSetup.setUp(binaryMessenger: registrar.messenger(), api: instance)
+    let channel = FlutterMethodChannel(name: "app.alextran.immich/originalDng", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "export", let id = call.arguments as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      DispatchQueue.global(qos: .utility).async {
+        NativeSyncApiImpl.exportDNG(id, result: result)
+      }
+    }
     registrar.publish(instance)
   }
   
+  private static func exportDNG(_ id: String, result: @escaping FlutterResult) {
+    guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else {
+      DispatchQueue.main.async { result(FlutterError(code: "missing_asset", message: nil, details: nil)) }
+      return
+    }
+    guard let original = PHAsset.originalDNG(in: PHAssetResource.assetResources(for: asset)) else {
+      DispatchQueue.main.async { result(nil) }
+      return
+    }
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".dng")
+    let options = PHAssetResourceRequestOptions()
+    options.isNetworkAccessAllowed = true
+    PHAssetResourceManager.default().writeData(for: original, toFile: url, options: options) { error in
+      if error != nil { try? FileManager.default.removeItem(at: url) }
+      DispatchQueue.main.async {
+        if let error {
+          result(FlutterError(code: "dng_export", message: error.localizedDescription, details: nil))
+        } else {
+          result(url.path)
+        }
+      }
+    }
+  }
+
   func detachFromEngine(for registrar: any FlutterPluginRegistrar) {
     super.detachFromEngine()
   }
