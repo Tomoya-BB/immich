@@ -2,6 +2,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:logging/logging.dart';
@@ -18,7 +19,13 @@ class StorageRepository {
 
     try {
       final entity = await AssetEntity.fromId(assetId);
-      file = await entity?.originFile;
+      if (CurrentPlatform.isIOS && entity?.type == AssetType.image) {
+        const channel = MethodChannel('app.alextran.immich/originalDng');
+        // Only a non-DNG should fall back to the rendered resource.
+        final path = await channel.invokeMethod<String>('export', assetId);
+        if (path != null) file = File(path);
+      }
+      file ??= await entity?.originFile;
       if (file == null) {
         log.warning("Cannot get file for asset $assetId");
         return null;
