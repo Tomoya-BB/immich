@@ -51,8 +51,19 @@ extension PHAsset {
     return getResource()?.originalFilename
   }
 
+  // Use the same original for hashing and export, even if Photos has a rendered crop.
+  static func originalDNG(in resources: [PHAssetResource]) -> PHAssetResource? {
+    resources.first {
+      $0.type == .photo && ($0.originalFilename as NSString).pathExtension.lowercased() == "dng"
+    }
+  }
+
   func getResource() -> PHAssetResource? {
     let resources = PHAssetResource.assetResources(for: self)
+
+    if let original = Self.originalDNG(in: resources) {
+      return original
+    }
 
     let filteredResources = resources.filter { $0.isMediaResource && isValidResourceType($0.type) }
 
